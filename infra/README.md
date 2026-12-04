@@ -1,0 +1,123 @@
+# infra – Compose stack on the home server
+
+| Service | Image | Purpose |
+| --- | --- | --- |
+| `mosquitto` | `eclipse-mosquitto:2` | MQTT broker, port 1883 in the LAN, no anonymous access |
+| `homeassistant` | `ghcr.io/home-assistant/home-assistant:stable` | Dashboards, push notifications, MQTT discovery |
+
+Decision and alternatives: [ADR-0002](../docs/adr/0002-mosquitto-home-assistant.md).
+
+## How the files get onto the server
+
+The server has a clone of this repo in `~/heimserver`. **Deploy = `git pull` + restart.**
+Nothing is edited by hand on the server, except the secrets listed below.
+
+```
+infra/
+├── docker-compose.yml
+├── mosquitto/
+│   ├── mosquitto.conf          mounted read-only
+│   └── acl                     mounted read-only, one block per MQTT user
+└── homeassistant/
+    ├── configuration.yaml      mounted read-only into /config
+    ├── packages/               one file per project (homeassistant: packages)
+    └── dashboards/             YAML dashboards (lovelace: dashboards)
+data/                           git-ignored, created on the server
+├── mosquitto/                  retained messages + passwd (password file)
+└── homeassistant/              HA's /config: .storage, database, logs
+```
+
+Everything HA writes at runtime (users, integrations, history) stays in `data/homeassistant`.
+The repo only contains what we want to review and version.
+
+## Secrets (never in git, never in a chat)
+
+| Secret | Where it lives | Who enters it |
+| --- | --- | --- |
+| MQTT passwords | `data/mosquitto/passwd` (hashed) | Peter, with `mosquitto_passwd` on the server |
+| MQTT password for HA | HA UI (stored in `data/homeassistant/.storage`) | Peter, in the browser |
+| MQTT password for a device | the device's firmware secrets (e.g. aquapilot `secrets.h`) | Peter, on the PC |
+
+## First start (on the server, in `~/heimserver`)
+
+```bash
+docker compose -f infra/docker-compose.yml pull
+```
+
+Create the password file and the users (asks for each password twice, nothing is echoed):
+
+```bash
+docker compose -f infra/docker-compose.yml run --rm mosquitto mosquitto_passwd -c /mosquitto/data/passwd homeassistant
+```
+
+```bash
+docker compose -f infra/docker-compose.yml run --rm mosquitto mosquitto_passwd /mosquitto/data/passwd ap1
+```
+
+`-c` creates the file and is only used for the first user; it would overwrite an existing file.
+
+```bash
+docker compose -f infra/docker-compose.yml up -d
+```
+
+Then open `http://<server>:8123`, create the HA owner account and continue with
+[MQTT integration](#mqtt-integration).
+
+## Add a new MQTT user
+
+1. Add a `user <name>` block to `mosquitto/acl`, commit, `git pull` on the server.
+2. Add the password on the server (without `-c`):
+   `docker compose -f infra/docker-compose.yml run --rm mosquitto mosquitto_passwd /mosquitto/data/passwd <name>`
+3. `docker compose -f infra/docker-compose.yml restart mosquitto`
+
+## MQTT integration
+
+The broker connection is set up in the HA UI, not in YAML:
+
+1. *Settings → Devices & services → Add integration → MQTT*
+2. Broker `127.0.0.1` (HA runs in the host network), port `1883`, user `homeassistant`.
+3. *MQTT → Configure → Re-configure MQTT → Next*: **Enable discovery** is on and the
+   **discovery prefix** is `homeassistant` (both are the defaults).
+
+Check: *MQTT → Configure → Listen to a topic* `aquapilot/#` shows the device's messages.
+
+## Deploy a change
+
+```bash
+git pull
+```
+
+```bash
+docker compose -f infra/docker-compose.yml exec homeassistant hass --script check_config -c /config
+```
+
+```bash
+docker compose -f infra/docker-compose.yml restart homeassistant
+```
+
+After a change to `mosquitto/`: `docker compose -f infra/docker-compose.yml restart mosquitto`.
+
+## Projects
+
+### AquaPilot (plant watering, device `ap1`)
+
+| File here | Copied from (repo `aquapilot`) |
+| --- | --- |
+| `homeassistant/packages/aquapilot.yaml` | `infra/ha/packages/aquapilot.yaml` |
+| `homeassistant/dashboards/aquapilot.yaml` | `infra/ha/dashboards/aquapilot.yaml` |
+
+Copied unchanged from aquapilot commit `8b5cec6`. **Do not edit them here** – change them in
+aquapilot and copy again. On the PC (Git Bash, both repos next to each other in `C:\dev`):
+
+```bash
+cp ../aquapilot/infra/ha/packages/aquapilot.yaml infra/homeassistant/packages/
+cp ../aquapilot/infra/ha/dashboards/aquapilot.yaml infra/homeassistant/dashboards/
+```
+
+Update the commit hash above in the same commit.
+
+The device creates all its entities itself via MQTT discovery (aquapilot `docs/schnittstellen.md`).
+The package only adds the push notifications (tank empty, leak, sensor fault, emergency stop,
+offline). After the first start, enter the notify service name without `notify.` (e.g.
+`mobile_app_peters_handy`) in *Settings → Helpers → AquaPilot Meldedienst*.
+Acceptance test cases: aquapilot `docs/phase1/README.md`.

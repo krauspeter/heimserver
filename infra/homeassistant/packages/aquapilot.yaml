@@ -1,0 +1,100 @@
+# AquaPilot – Home-Assistant-Paket
+#
+# Die Entitäten selbst legt das Gerät per MQTT-Discovery an (docs/schnittstellen.md).
+# Dieses Paket enthält nur, was Discovery nicht kann: Meldungen aufs Handy.
+# Einbinden: siehe infra/README.md. Geräte-ID hier: ap1.
+#
+# Grundsatz (ADR-0005): Home Assistant stellt ein und meldet. Es gießt nie selbst nach Zeitplan,
+# die Regel läuft auf dem Gerät.
+
+input_text:
+  aquapilot_notify:
+    name: AquaPilot Meldedienst
+    # Name des Notify-Dienstes ohne "notify.", z. B. mobile_app_peters_handy
+    initial: notify
+    max: 100
+
+script:
+  aquapilot_melden:
+    alias: AquaPilot – Meldung senden
+    mode: queued
+    fields:
+      titel:
+        description: Überschrift
+      text:
+        description: Nachricht
+    sequence:
+      - action: "notify.{{ states('input_text.aquapilot_notify') }}"
+        data:
+          title: "{{ titel }}"
+          message: "{{ text }}"
+
+automation:
+  - id: aquapilot_tank_leer
+    alias: AquaPilot – Tank leer
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.ap1_tank_empty
+        to: "on"
+        for: "00:01:00"
+    actions:
+      - action: script.aquapilot_melden
+        data:
+          titel: "AquaPilot: Tank leer"
+          text: "Der Wassertank ist leer. Bis zum Nachfüllen wird nicht gegossen."
+
+  - id: aquapilot_leck
+    alias: AquaPilot – Leck erkannt
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.ap1_leak
+        to: "on"
+    actions:
+      - action: script.aquapilot_melden
+        data:
+          titel: "AquaPilot: LECK"
+          text: >-
+            Der Leck-Sensor meldet Wasser. Die Pumpen sind gesperrt. Nach dem Trocknen
+            mit „Leck quittieren“ freigeben.
+
+  - id: aquapilot_sensorfehler
+    alias: AquaPilot – Sensorfehler
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.ap1_zone1_sensor_fault
+        to: "on"
+        for: "00:05:00"
+    actions:
+      - action: script.aquapilot_melden
+        data:
+          titel: "AquaPilot: Sensorfehler"
+          text: "Der Feuchtesensor von {{ trigger.to_state.name }} liefert unplausible Werte."
+
+  - id: aquapilot_not_aus
+    alias: AquaPilot – Not-Aus gedrückt
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.ap1_not_aus
+        to: "on"
+        for: "00:10:00"
+    actions:
+      - action: script.aquapilot_melden
+        data:
+          titel: "AquaPilot: Not-Aus"
+          text: "Der Not-Aus ist seit 10 Minuten gedrückt. Es wird nicht gegossen."
+
+  - id: aquapilot_offline
+    alias: AquaPilot – Gerät offline
+    triggers:
+      # Bei LWT "offline" werden alle Entitäten des Geräts unavailable
+      - trigger: state
+        entity_id: binary_sensor.ap1_tank_empty
+        to: "unavailable"
+        for: "00:30:00"
+    actions:
+      - action: script.aquapilot_melden
+        data:
+          titel: "AquaPilot: offline"
+          text: >-
+            Das Gerät ist seit 30 Minuten nicht erreichbar. Es gießt lokal weiter,
+            Meldungen kommen aber nicht an.
