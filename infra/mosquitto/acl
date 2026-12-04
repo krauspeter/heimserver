@@ -1,0 +1,12 @@
+# Mosquitto ACL. Anything not listed here is denied.
+# Users and passwords live in the password file on the server (not in git).
+
+# Home Assistant: reads device topics, sends settings/commands, owns the discovery prefix.
+user homeassistant
+topic readwrite aquapilot/#
+topic readwrite homeassistant/#
+
+# AquaPilot ap1 (repo aquapilot, docs/schnittstellen.md): own topics plus its discovery configs.
+user ap1
+topic readwrite aquapilot/v1/ap1/#
+topic write homeassistant/#

@@ -52,7 +52,7 @@ Design decisions are documented as [Architecture Decision Records](docs/adr/).
 ```
 heimserver/
 ├── docs/            decisions (ADRs), requirements, operations
-├── infra/           docker-compose.yml, backup scripts
+├── infra/           docker-compose.yml (Mosquitto, Home Assistant), backup scripts
 ├── collector/       Modbus collector for Sungrow (Python)
 ├── backend/         FastAPI, rule engine, push delivery
 │   └── rules/       one module per rule: muell, wetter, pv\_ueberschuss

@@ -1,0 +1,36 @@
+# Home server stack. Run from the repo root on the server:
+#   docker compose -f infra/docker-compose.yml up -d
+# Config files come from this repo (mounted read-only), runtime data lives in ../data (git-ignored).
+# Details and first-time setup: infra/README.md
+
+name: heimserver
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      # LAN only: the router does not forward this port (remote access via Tailscale).
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      # Holds the retained messages and the password file (passwd, created on the server).
+      - ../data/mosquitto:/mosquitto/data
+
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    restart: unless-stopped
+    # Host network: needed for discovery of devices and the companion app in the LAN.
+    # HA reaches the broker at 127.0.0.1:1883.
+    network_mode: host
+    environment:
+      TZ: Europe/Berlin
+    volumes:
+      - ../data/homeassistant:/config
+      - ./homeassistant/configuration.yaml:/config/configuration.yaml:ro
+      - ./homeassistant/packages:/config/packages:ro
+      - ./homeassistant/dashboards:/config/dashboards:ro
+      - /etc/localtime:/etc/localtime:ro
+    depends_on:
+      - mosquitto

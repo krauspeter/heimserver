@@ -1,0 +1,20 @@
+# Home Assistant configuration, managed in git and mounted read-only (infra/README.md).
+# Change it here, then deploy with git pull + restart on the server.
+#
+# The MQTT broker connection is not configured here: since HA 2022.x it is set up in the UI
+# (Settings -> Devices & services -> MQTT). Location, units and users are also set in the UI.
+
+default_config:
+
+homeassistant:
+  # One file per project or topic, e.g. packages/aquapilot.yaml
+  packages: !include_dir_named packages
+
+lovelace:
+  dashboards:
+    aquapilot:
+      mode: yaml
+      title: AquaPilot
+      icon: mdi:sprout
+      show_in_sidebar: true
+      filename: dashboards/aquapilot.yaml
