@@ -1,0 +1,62 @@
+# AquaPilot – Dashboard (Entwurf, Phase 1, eine Zone)
+# Einbinden als YAML-Dashboard, siehe infra/README.md. Endgültiger Entwurf: docs/design/dashboard.md
+title: AquaPilot
+views:
+  - title: Übersicht
+    path: aquapilot
+    icon: mdi:sprout
+    cards:
+      - type: entities
+        title: Gerät
+        entities:
+          - entity: binary_sensor.ap1_tank_empty
+          - entity: binary_sensor.ap1_leak
+          - entity: binary_sensor.ap1_not_aus
+          - entity: binary_sensor.ap1_boot_lock
+          - entity: button.ap1_ack_leak
+      - type: gauge
+        name: Zone 1 Feuchte
+        entity: sensor.ap1_zone1_moisture
+        min: 0
+        max: 100
+        severity:
+          red: 0
+          yellow: 25
+          green: 40
+      - type: entities
+        title: Zone 1
+        entities:
+          - entity: sensor.ap1_zone1_state
+          - entity: sensor.ap1_zone1_block
+          - entity: sensor.ap1_zone1_used_ml
+          - entity: switch.ap1_zone1_auto
+          - entity: button.ap1_zone1_water
+      - type: history-graph
+        title: Feuchte 48 h
+        hours_to_show: 48
+        entities:
+          - entity: sensor.ap1_zone1_moisture
+      - type: logbook
+        title: Ereignisse
+        hours_to_show: 72
+        target:
+          entity_id: event.ap1_events
+  - title: Einstellungen
+    path: einstellungen
+    icon: mdi:tune
+    cards:
+      - type: entities
+        title: Zone 1
+        entities:
+          - entity: number.ap1_zone1_threshold
+          - entity: number.ap1_zone1_portion_ml
+          - entity: number.ap1_zone1_soak_min
+          - entity: number.ap1_zone1_budget_ml
+          - entity: sensor.ap1_zone1_flow
+          - entity: sensor.ap1_zone1_raw
+      - type: entities
+        title: Gießsperre (Nacht)
+        entities:
+          - entity: number.ap1_quiet_start
+          - entity: number.ap1_quiet_end
+          - entity: sensor.ap1_rssi
