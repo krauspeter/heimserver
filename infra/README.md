@@ -9,8 +9,7 @@ Decision and alternatives: [ADR-0002](../docs/adr/0002-mosquitto-home-assistant.
 
 ## How the files get onto the server
 
-The server gets a clone of this repo in `~/heimserver`. **Deploy = `git pull` + restart.**
-**As of 2026-12-13 the clone does not exist yet** – see [First start](#first-start).
+The server has a clone of this repo in `~/heimserver`. **Deploy = `git pull` + restart.**
 Nothing is edited by hand on the server, except the secrets listed below.
 
 ```
@@ -41,9 +40,11 @@ The repo only contains what we want to review and version.
 
 ## First start
 
-On the server.
+Done on 2026-12-13; only needed again for a new server. On the server.
 
 ### 1. Free port 1883
+
+Only if an old TopStack broker is still there; a new server can skip this step.
 
 TopStack used to start its own, unused broker on port 1883
 ([ADR-0005](../docs/adr/0005-one-mqtt-broker.md)). Do not start this stack before that one is gone.
@@ -126,12 +127,16 @@ git pull
 ```
 
 ```bash
-docker compose -f infra/docker-compose.yml exec homeassistant hass --script check_config -c /config
+docker compose -f infra/docker-compose.yml restart homeassistant
 ```
 
 ```bash
-docker compose -f infra/docker-compose.yml restart homeassistant
+docker compose -f infra/docker-compose.yml exec homeassistant hass --script check_config -c /config
 ```
+
+The check comes after the restart: `configuration.yaml` is mounted as a single file, and the running
+container can still see the old version after a `git pull`. If the check fails, Home Assistant runs in
+recovery mode until the file is fixed.
 
 After a change to `mosquitto/`: `docker compose -f infra/docker-compose.yml restart mosquitto`.
 
