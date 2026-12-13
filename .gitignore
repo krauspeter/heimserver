@@ -6,28 +6,8 @@
 *.key
 secrets/
 
-# --- Python ----------------------------------------------------------
-__pycache__/
-*.py[cod]
-*.egg-info/
-build/
-dist/
+# --- Tooling (venv for pre-commit) ------------------------------------
 .venv/
-venv/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.coverage
-htmlcov/
-
-# --- Jupyter / ML ----------------------------------------------------
-.ipynb_checkpoints/
-ml/data/
-ml/models/
-*.parquet
-*.pkl
-*.joblib
-mlruns/
 
 # --- Runtime data (lives on the server, not in git) ------------------
 data/
@@ -35,11 +15,6 @@ data/
 *.sqlite3
 *.log
 backups/
-
-# --- App (Node / Flutter) --------------------------------------------
-node_modules/
-.dart_tool/
-app/build/
 
 # --- Editors / OS ----------------------------------------------------
 .vscode/*
