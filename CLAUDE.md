@@ -6,8 +6,8 @@ Guidance for Claude Code when working in this repository.
 
 Platform for Peter's home projects: one mini PC (Beelink EQ14, Debian 13, Docker) and one Compose
 stack with Mosquitto and Home Assistant. TopStack runs next to it in its own Compose stack (repo
-`topstack`, production with real users: do not touch it from here). Projects live in their own repos (`aquapilot`, `pv-insight`)
-and dock on here (ADR 0003). Home Assistant delivers the notifications; there is no own app or
+`topstack`, production with real users: do not touch it from here). Projects live in their own repos (`aquapilot`, `arkraider`, `pv-insight`, `topstack`)
+and dock on here (ADR 0003 and 0006). Home Assistant delivers the notifications; there is no own app or
 backend. See `README.md` and `docs/adr/`.
 
 Peter, the author, is an experienced embedded developer (C/C++) learning server operation, Python

@@ -142,10 +142,23 @@ After a change to `mosquitto/`: `docker compose -f infra/docker-compose.yml rest
 
 ## Projects
 
-Each project lives in its own repo ([ADR-0003](../docs/adr/0003-projects-in-own-repos.md)) and docks
-on here: a copied Home Assistant package and, if it runs on the server, an image from GHCR with a
-fixed version. AquaPilot is the first one;
-[`pv-insight`](https://github.com/krauspeter/pv-insight) follows the same way once its logger exists.
+Each project lives in its own repo and docks on as a device, as a service in this stack or with its
+own stack ([ADR-0006](../docs/adr/0006-how-projects-dock-on.md)).
+
+To add a project:
+
+1. Pick the way and add the project to the diagram and the table in the [README](../README.md).
+2. If it uses MQTT: [add a user](#add-a-new-mqtt-user) with its own ACL block.
+3. If it needs a host port: pick a free one and add it to the list below.
+
+| Host port | Used by | Reachable from |
+| --- | --- | --- |
+| 80 | `topstack` (web) | mini PC only |
+| 1883 | Mosquitto | home network |
+| 3001 | `topstack` (Uptime Kuma) | mini PC only |
+| 8080 | `arkraider` (health, planned) | mini PC only |
+| 8081 | `topstack` beta (web) | mini PC only |
+| 8123 | Home Assistant | home network |
 
 ### AquaPilot (plant watering, device `ap1`)
 
@@ -175,3 +188,14 @@ Acceptance test cases: aquapilot `docs/phase1/README.md`.
 Runs in its own Compose stack (`~/topstack`, plus `~/topstack-beta` for staging) and updates itself;
 nothing of it is configured here. Its hardware controller will use this broker later. It then gets
 its own users and ACL entries for `topstack/v1/#`.
+
+### ArkRaider (planned)
+
+Runs in its own Compose stack. It will publish system alerts to `arkraider/ops/<severity>` on this
+broker, and Home Assistant forwards them. It needs an MQTT user, ACL entries and a Home Assistant
+package here first (its ADR-0004).
+
+### pv-insight (planned)
+
+Will run as a service in this stack: an image from GHCR with a fixed version, plus a Home Assistant
+package copied here.

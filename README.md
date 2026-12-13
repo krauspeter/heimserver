@@ -11,25 +11,38 @@ the server. The projects themselves live in their own repos and dock on here.
 ## Architecture
 
 ```
- aquapilot ────MQTT────┐
- (embedded)            ▼
-              ┌─ EQ14 (Debian, Docker) ─────────┐
-              │  Mosquitto ◄──► Home Assistant ─┼──► companion app (notifications)
-              └────────▲────────────────────────┘
- pv-insight ───MQTT────┘                  ▲
- (Modbus, data, ML; planned)              └── remote access via Tailscale (planned)
+ devices                EQ14 mini PC (Debian, Docker)                     outside
+
+                  ┌─ shared stack (this repo) ─────────────┐
+ aquapilot ─MQTT─►│ Mosquitto ◄────► Home Assistant ───────┼──► companion app
+                  │     ▲                                  │    (notifications)
+ PV inverter ─────┼► pv-insight *                          │
+                  └─────▲──────────────────────────────────┘
+                        │ MQTT (system alerts) *
+                  ┌─ own stacks (own repos) ───────────────┐
+                  │ arkraider *  ──────────────────────────┼──► Telegram
+                  │ topstack     ──────────────────────────┼──► Cloudflare Tunnel
+                  └────────────────────────────────────────┘
+                                                  * planned
 ```
 
-`pv-insight` will run as a container in this stack. `topstack` runs on the same mini PC in its own
-Compose stack and will use the shared broker once its hardware controller exists.
+A project docks on in one of three ways ([ADR 0006](docs/adr/0006-how-projects-dock-on.md)):
+
+1. **Device** in the home network: own hardware that only speaks MQTT.
+2. **Service in the shared stack:** closely tied to the broker and Home Assistant.
+3. **Own stack** on the same mini PC: own releases and data, keeps running without the shared stack.
+
+The services of the shared stack are only reachable in the home network; remote access via Tailscale
+is planned.
 
 ## Projects on this server
 
-| Project | What it does | Connection | Status |
+| Project | What it does | Docks on as | Status |
 | --- | --- | --- | --- |
-| [`aquapilot`](https://github.com/krauspeter/aquapilot) | Automatic plant watering (embedded) | MQTT, Home Assistant package and dashboard | Configuration included |
-| [`topstack`](https://github.com/krauspeter/topstack) | Life tracker and tournaments for a Magic group | Own Compose stack, reached via Cloudflare Tunnel; later MQTT | In production |
-| [`pv-insight`](https://github.com/krauspeter/pv-insight) | PV data logger, dashboards, forecast | Image from GHCR, MQTT, Home Assistant package | Planned |
+| [`aquapilot`](https://github.com/krauspeter/aquapilot) | Automatic plant watering (embedded) | Device; Home Assistant package and dashboard | Configuration loaded, device not connected yet |
+| [`pv-insight`](https://github.com/krauspeter/pv-insight) | PV data logger, dashboards, forecast | Service in the shared stack | Planned |
+| [`topstack`](https://github.com/krauspeter/topstack) | Life tracker and tournaments for a Magic group | Own stack; MQTT later, with its hardware controller | In production |
+| [`arkraider`](https://github.com/krauspeter/arkraider) | Stock and price monitor for gaming hardware | Own stack; system alerts via MQTT | Planned |
 
 ## Features
 
@@ -69,6 +82,7 @@ service. First start, MQTT users and all commands: [`infra/README.md`](infra/REA
 - [0003 – Projects live in their own repos](docs/adr/0003-projects-in-own-repos.md)
 - [0004 – Debian 13 without a desktop as the server OS](docs/adr/0004-debian-13.md)
 - [0005 – One MQTT broker for all projects](docs/adr/0005-one-mqtt-broker.md)
+- [0006 – Three ways for a project to dock on](docs/adr/0006-how-projects-dock-on.md)
 
 ## License
 
