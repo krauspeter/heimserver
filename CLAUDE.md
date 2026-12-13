@@ -4,31 +4,33 @@ Guidance for Claude Code when working in this repository.
 
 ## Project
 
-Home server (Beelink EQ14, Debian, Docker) with a family notification app, Sungrow PV integration
-via Modbus TCP and, later, a weather-based ML forecast. See `README.md` and `docs/adr/`.
+Platform for Peter's home projects: one mini PC (Beelink EQ14, Debian 13, Docker) and one Compose
+stack with Mosquitto and Home Assistant. Projects live in their own repos (`aquapilot`, `pv-insight`)
+and dock on here (ADR 0003). Home Assistant delivers the notifications; there is no own app or
+backend. See `README.md` and `docs/adr/`.
 
-The author is an experienced embedded developer (C/C++) learning Python backends, app development
-and ML. Explain new concepts briefly in German so he can explain them himself in interviews.
+Peter, the author, is an experienced embedded developer (C/C++) learning server operation, Python
+backends and ML. Explain new concepts briefly in German, so that Peter can explain them in interviews.
+Repo content (code, ADRs, README, commits) is English.
 
 ## Layout
 
-Follow the structure in `README.md` (`infra/`, `collector/`, `backend/rules/`, `app/`, `ml/`).
-One module per rule in `backend/rules/`.
+- `infra/` – Compose stack, Mosquitto and Home Assistant configuration; start with `infra/README.md`
+- `docs/adr/` – decisions
 
 ## Commands
-  Windows + Git Bash. Activate venv first: source .venv/Scripts/activate
+
+Windows + Git Bash. The venv only holds pre-commit: `source .venv/Scripts/activate`
 
 ```bash
-pip install -e "collector[dev]"
-ruff check . && ruff format --check .
-mypy collector/src
-pytest
+pre-commit run --all-files                             # yamllint
+docker compose -f infra/docker-compose.yml config -q   # validate the Compose file
 ```
 
 ## Rules
 
-- Small steps, each with tests. CI must stay green.
-- Type hints everywhere (`mypy --strict`).
-- Never commit secrets; config via `.env`, document new keys in `.env.example`.
-- Inverter access is **read-only** unless explicitly decided otherwise in an ADR.
-- Commit messages: Conventional Commits (`feat:`, `fix:`, `docs:`, `ci:`, `chore:`, `test:`).
+- Small steps. CI must stay green.
+- Never commit secrets; passwords only live on the server and in the HA UI (`infra/README.md`).
+- Do not edit files copied from other repos; change them there and copy again.
+- No application code here: it belongs in the project's own repo.
+- Commit messages: Conventional Commits (`feat:`, `fix:`, `docs:`, `ci:`, `chore:`).

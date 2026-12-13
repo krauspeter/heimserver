@@ -99,6 +99,11 @@ After a change to `mosquitto/`: `docker compose -f infra/docker-compose.yml rest
 
 ## Projects
 
+Each project lives in its own repo ([ADR-0003](../docs/adr/0003-projects-in-own-repos.md)) and docks
+on here: a copied Home Assistant package and, if it runs on the server, an image from GHCR with a
+fixed version. AquaPilot is the first one;
+[`pv-insight`](https://github.com/krauspeter/pv-insight) follows the same way once its logger exists.
+
 ### AquaPilot (plant watering, device `ap1`)
 
 | File here | Copied from (repo `aquapilot`) |
