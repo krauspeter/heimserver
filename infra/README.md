@@ -9,7 +9,8 @@ Decision and alternatives: [ADR-0002](../docs/adr/0002-mosquitto-home-assistant.
 
 ## How the files get onto the server
 
-The server has a clone of this repo in `~/heimserver`. **Deploy = `git pull` + restart.**
+The server gets a clone of this repo in `~/heimserver`. **Deploy = `git pull` + restart.**
+**As of 2026-12-13 the clone does not exist yet** – see [First start](#first-start).
 Nothing is edited by hand on the server, except the secrets listed below.
 
 ```
@@ -38,7 +39,44 @@ The repo only contains what we want to review and version.
 | MQTT password for HA | HA UI (stored in `data/homeassistant/.storage`) | Peter, in the browser |
 | MQTT password for a device | the device's firmware secrets (e.g. aquapilot `secrets.h`) | Peter, on the PC |
 
-## First start (on the server, in `~/heimserver`)
+## First start
+
+On the server.
+
+### 1. Free port 1883
+
+TopStack used to start its own, unused broker on port 1883
+([ADR-0005](../docs/adr/0005-one-mqtt-broker.md)). Do not start this stack before that one is gone.
+
+Check that production runs a TopStack release without the broker. The list must **not** contain
+`mqtt`; otherwise stop here, because the next TopStack update would start the broker again:
+
+```bash
+docker compose -f ~/topstack/infra/docker-compose.yml --env-file ~/topstack/infra/.env config --services
+```
+
+In Uptime Kuma, delete the monitor `MQTT`; otherwise it reports an outage. Then remove the old
+container, which Compose leaves running:
+
+```bash
+docker rm -f topstack-mqtt-1
+```
+
+The port is free when this prints nothing:
+
+```bash
+ss -ltn | grep 1883
+```
+
+### 2. Start the stack
+
+```bash
+git clone https://github.com/krauspeter/heimserver.git ~/heimserver
+```
+
+```bash
+cd ~/heimserver
+```
 
 ```bash
 docker compose -f infra/docker-compose.yml pull
@@ -126,3 +164,9 @@ The package only adds the push notifications (tank empty, leak, sensor fault, em
 offline). After the first start, enter the notify service name without `notify.` (e.g.
 `mobile_app_peters_handy`) in *Settings → Helpers → AquaPilot Meldedienst*.
 Acceptance test cases: aquapilot `docs/phase1/README.md`.
+
+### TopStack
+
+Runs in its own Compose stack (`~/topstack`, plus `~/topstack-beta` for staging) and updates itself;
+nothing of it is configured here. Its hardware controller will use this broker later. It then gets
+its own users and ACL entries for `topstack/v1/#`.
