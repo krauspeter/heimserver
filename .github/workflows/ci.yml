@@ -25,3 +25,16 @@ jobs:
 
       - name: Compose config
         run: docker compose -f infra/docker-compose.yml config -q
+
+  backup:
+    name: Lint and test the backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: shellcheck
+        run: shellcheck infra/backup/*.sh infra/backup/sources/*.sh infra/ops/*.sh
+
+      - name: Back up and restore made-up data
+        run: bash infra/backup/test.sh

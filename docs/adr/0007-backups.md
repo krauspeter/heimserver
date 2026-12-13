@@ -1,6 +1,6 @@
 # 0007 – One nightly backup for everything outside TopStack
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-13
 
 ## Context
@@ -73,5 +73,6 @@ A backup only counts once it has been restored.
 
 ## To check while building
 
-- Backing up the Home Assistant database from a read-only mount (SQLite needs its WAL files).
+- Done: the Home Assistant database is copied while it is in use. SQLite needs a writable folder for its
+  lock files, so this folder is not mounted read-only; the script itself only reads.
 - The extra steps that TimescaleDB needs for a restore.

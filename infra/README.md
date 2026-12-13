@@ -15,6 +15,8 @@ Nothing is edited by hand on the server, except the secrets listed below.
 ```
 infra/
 ├── docker-compose.yml
+├── backup/                     backup container: script, one file per source, test
+├── ops/                        scripts for the server, systemd timers
 ├── mosquitto/
 │   ├── mosquitto.conf          mounted read-only
 │   └── acl                     mounted read-only, one block per MQTT user
@@ -37,6 +39,8 @@ The repo only contains what we want to review and version.
 | MQTT passwords | `data/mosquitto/passwd` (hashed) | Peter, with `mosquitto_passwd` on the server |
 | MQTT password for HA | HA UI (stored in `data/homeassistant/.storage`) | Peter, in the browser |
 | MQTT password for a device | the device's firmware secrets (e.g. aquapilot `secrets.h`) | Peter, on the PC |
+| R2 access key, healthchecks.io URLs | `.env` in the repo folder | Peter, on the server |
+| Private `age` key for the backups | password manager only, **never on the server** | Peter |
 
 ## First start
 
@@ -139,6 +143,65 @@ container can still see the old version after a `git pull`. If the check fails, 
 recovery mode until the file is fixed.
 
 After a change to `mosquitto/`: `docker compose -f infra/docker-compose.yml restart mosquitto`.
+
+## Backups
+
+Decision and retention: [ADR-0007](../docs/adr/0007-backups.md). Every night at 03:45 the container
+`backup` saves Mosquitto and Home Assistant to `~/heimserver-backups` and, encrypted, to Cloudflare R2.
+
+| Task | Command, in `~/heimserver` |
+| --- | --- |
+| Save now | `infra/ops/backup.sh backup manual` |
+| Check the newest backups (also runs monthly) | `infra/ops/backup.sh restore-test` |
+| List all backups | `infra/ops/backup.sh list` |
+| Log of the last night | `journalctl -u heimserver-backup -n 50` |
+
+### Set up, part 1: local copies
+
+```bash
+cp -n .env.example .env && chmod 600 .env
+```
+
+Set `BACKUP_OFFSITE=off` in `.env` (`nano .env`) and check that `id -u` and `id -g` both print 1000.
+Then build the container, start the timers and save once:
+
+```bash
+infra/ops/install-backup.sh
+```
+
+```bash
+infra/ops/backup.sh backup manual && infra/ops/backup.sh restore-test
+```
+
+### Set up, part 2: encrypted copies in R2
+
+1. **Key pair**, on the PC and not on the server: `age-keygen`. The private key (`AGE-SECRET-KEY-…`)
+   goes into the password manager, the public key (`age1…`) into `.env` as `BACKUP_AGE_RECIPIENT`.
+2. **Cloudflare → R2:** create the bucket `heimserver-backups` with jurisdiction EU, then an API token
+   with *Object Read & Write* for **this bucket only**. Endpoint and keys go into `.env`.
+3. **healthchecks.io:** one check for the backup (period 1 day, grace 2 hours) and one for the restore
+   test (period 1 month, grace 2 days). The ping URLs go into `.env`.
+4. Set `BACKUP_OFFSITE=on`, then save and test once as in part 1.
+
+### Restore
+
+The copies in `~/heimserver-backups` can be used directly. A copy from R2 is first decrypted on the PC
+with the private key and then copied to the server:
+
+```bash
+age -d -i key.txt -o homeassistant.tar.gz homeassistant-<time>-nightly.tar.gz.age
+```
+
+Delete `key.txt` on the PC afterwards. Then on the server, with Home Assistant as the example
+(Mosquitto works the same way). The old folder is kept until everything works:
+
+```bash
+docker compose -f infra/docker-compose.yml stop homeassistant
+sudo mv data/homeassistant data/homeassistant.old
+sudo mkdir data/homeassistant
+sudo tar -C data/homeassistant --numeric-owner -xzf <backup>.tar.gz
+docker compose -f infra/docker-compose.yml up -d --force-recreate homeassistant
+```
 
 ## Projects
 

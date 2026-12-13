@@ -1,0 +1,10 @@
+[Unit]
+Description=Home server: monthly check of the newest backups (ADR 0007)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+ExecStart=@REPO@/infra/ops/backup.sh restore-test
