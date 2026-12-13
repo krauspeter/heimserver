@@ -35,8 +35,8 @@ Compose stack and will use the shared broker once its hardware controller exists
 
 | Feature | Status |
 | --- | --- |
-| Compose stack with Mosquitto and Home Assistant | 🚧 in the repo, not started on the server yet |
-| AquaPilot package and dashboard | 🚧 in the repo, not started on the server yet |
+| Compose stack with Mosquitto and Home Assistant | ✅ running since 2026-12-13 |
+| AquaPilot package and dashboard | 🚧 loaded, the device is not connected yet |
 | `pv-insight` as a container | ⏳ planned |
 | Waste collection and weather reminders as a Home Assistant package | ⏳ planned |
 | Backups | ⏳ planned |
@@ -44,7 +44,7 @@ Compose stack and will use the shared broker once its hardware controller exists
 
 ## Deploy
 
-The server gets a clone of this repo. A change goes live with `git pull` and a restart of the affected
+The server has a clone of this repo. A change goes live with `git pull` and a restart of the affected
 service. First start, MQTT users and all commands: [`infra/README.md`](infra/README.md).
 
 ## Security
