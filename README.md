@@ -11,17 +11,25 @@ the server. The projects themselves live in their own repos and dock on here.
 ## Architecture
 
 ```
- aquapilot ────MQTT────┐
- (embedded)            ▼
-              ┌─ EQ14 (Debian, Docker) ─────────┐
-              │  Mosquitto ◄──► Home Assistant ─┼──► companion app (notifications)
-              └────────▲────────────────────────┘
- pv-insight ───MQTT────┘                  ▲
- (Modbus, data, ML; planned)              └── remote access via Tailscale (planned)
+ home network                EQ14 mini PC (Debian, Docker)                internet / phones
+
+                     ┌─ stack "heimserver" (this repo) ───────┐
+ aquapilot ──MQTT──► │ Mosquitto ◄────► Home Assistant ───────┼──► companion app
+ (embedded)          │     ▲                                  │    (notifications)
+                     │     │ MQTT (planned)                   │
+ PV inverter ─Modbus─┼► pv-insight (planned)                  │
+                     └────────────────────────────────────────┘
+                     ┌─ stack "topstack" (own repo) ──────────┐
+                     │ web app, API, PostgreSQL, monitoring ──┼──► Cloudflare Tunnel
+                     │ (production and beta)                  │    (topstack.win)
+                     └────────────────────────────────────────┘
 ```
 
-`pv-insight` will run as a container in this stack. `topstack` runs on the same mini PC in its own
-Compose stack and will use the shared broker once its hardware controller exists.
+- **This stack** holds the shared services. They are only reachable in the home network; remote access
+  via Tailscale is planned. `pv-insight` will run in it as a container.
+- **`topstack`** runs next to it in its own Compose stack, because it has its own release channels,
+  backups and rollback ([ADR 0005](docs/adr/0005-one-mqtt-broker.md)). It will use the shared broker
+  once its hardware controller exists.
 
 ## Projects on this server
 
