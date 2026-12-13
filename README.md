@@ -83,6 +83,7 @@ service. First start, MQTT users and all commands: [`infra/README.md`](infra/REA
 - [0004 – Debian 13 without a desktop as the server OS](docs/adr/0004-debian-13.md)
 - [0005 – One MQTT broker for all projects](docs/adr/0005-one-mqtt-broker.md)
 - [0006 – Three ways for a project to dock on](docs/adr/0006-how-projects-dock-on.md)
+- [0007 – One nightly backup for everything outside TopStack](docs/adr/0007-backups.md) (proposed)
 
 ## License
 
