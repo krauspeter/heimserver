@@ -1,6 +1,6 @@
 # 0001 – One monorepo for the whole system
 
-- **Status:** accepted
+- **Status:** superseded by 0003
 - **Date:** 2026-11-11
 
 ## Context
