@@ -12,7 +12,8 @@ homeassistant:
 
 lovelace:
   dashboards:
-    aquapilot:
+    # The key is the URL path and must contain a hyphen, otherwise HA starts in recovery mode.
+    aquapilot-dashboard:
       mode: yaml
       title: AquaPilot
       icon: mdi:sprout
