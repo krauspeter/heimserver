@@ -1,7 +1,7 @@
 # Backup tool of the home server (ADR 0007). Built on the server by infra/ops/install-backup.sh.
 # rclone from the official image, because Debian's version asks R2 for something it does not support
 # after an upload (found in TopStack). Dependabot keeps the versions up to date.
-FROM rclone/rclone:1.76.0 AS rclone
+FROM rclone/rclone:1.76.1 AS rclone
 
 # Debian 13 has the PostgreSQL 17 client, which fits the database of pv-insight (PostgreSQL 17).
 FROM debian:13-slim
