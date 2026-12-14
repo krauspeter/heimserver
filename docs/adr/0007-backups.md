@@ -21,7 +21,7 @@ encrypted copy in Cloudflare R2, an automatic restore test, alerts via healthche
 | Mosquitto | `passwd`, retained messages | Copy of `data/mosquitto` | Step 1 |
 | Home Assistant | `.storage` (accounts, integrations, helpers), `secrets.yaml` if present | Copy of `data/homeassistant` without logs and caches | Step 1 |
 | Home Assistant history | `home-assistant_v2.db` | SQLite online backup, because a plain copy of a running database can be broken | Step 1 |
-| `pv-insight` | TimescaleDB | `pg_dump` with the same image version as the database | Step 2, with the logger |
+| `pv-insight` | TimescaleDB | `pg_dump` with the same PostgreSQL major version as the database | Step 2, with the logger |
 | ArkRaider | SQLite copies from `data/backups` | Copy; ArkRaider makes them itself | Step 3, when it runs on the server |
 
 Not included: everything that is in git, container images, and TopStack, which keeps its own backup.
@@ -75,4 +75,6 @@ A backup only counts once it has been restored.
 
 - Done: the Home Assistant database is copied while it is in use. SQLite needs a writable folder for its
   lock files, so this folder is not mounted read-only; the script itself only reads.
-- The extra steps that TimescaleDB needs for a restore.
+- Done: the extra steps that TimescaleDB needs for a restore. The restore test starts an empty database
+  in its own throwaway container, with the same image as the real one. The version of TimescaleDB is
+  saved next to the dump, because a restore needs the same version.

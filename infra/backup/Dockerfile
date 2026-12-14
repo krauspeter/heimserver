@@ -3,10 +3,11 @@
 # after an upload (found in TopStack). Dependabot keeps the versions up to date.
 FROM rclone/rclone:1.76.0 AS rclone
 
+# Debian 13 has the PostgreSQL 17 client, which fits the database of pv-insight (PostgreSQL 17).
 FROM debian:13-slim
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends age ca-certificates curl sqlite3
+ && apt-get install -y --no-install-recommends age ca-certificates curl postgresql-client-17 sqlite3
 
 COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 # The connection comes from environment variables; the empty file avoids a notice on every call.

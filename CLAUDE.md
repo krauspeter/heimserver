@@ -5,7 +5,7 @@ Guidance for Claude Code when working in this repository.
 ## Project
 
 Platform for Peter's home projects: one mini PC (Beelink EQ14, Debian 13, Docker) and one Compose
-stack with Mosquitto and Home Assistant. TopStack runs next to it in its own Compose stack (repo
+stack with Mosquitto, Home Assistant and the PV logger `pv-insight`. TopStack runs next to it in its own Compose stack (repo
 `topstack`, production with real users: do not touch it from here). Projects live in their own repos (`aquapilot`, `arkraider`, `pv-insight`, `topstack`)
 and dock on here (ADR 0003 and 0006). Home Assistant delivers the notifications; there is no own app or
 backend. See `README.md` and `docs/adr/`.
@@ -25,7 +25,7 @@ Windows + Git Bash. The venv only holds pre-commit: `source .venv/Scripts/activa
 
 ```bash
 pre-commit run --all-files                             # yamllint
-docker compose -f infra/docker-compose.yml config -q   # validate the Compose file
+docker compose -f infra/docker-compose.yml --profile ops config -q   # validate the Compose file
 ```
 
 ## Rules

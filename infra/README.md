@@ -4,6 +4,8 @@
 | --- | --- | --- |
 | `mosquitto` | `eclipse-mosquitto:2` | MQTT broker, port 1883 in the LAN, no anonymous access |
 | `homeassistant` | `ghcr.io/home-assistant/home-assistant:stable` | Dashboards, push notifications, MQTT discovery |
+| `pv-insight` | `ghcr.io/krauspeter/pv-insight`, fixed version | PV data logger, reads the inverter every 30 s |
+| `pv-insight-db` | `timescale/timescaledb`, fixed version | Database of `pv-insight`, not reachable from the home network |
 
 Decision and alternatives: [ADR-0002](../docs/adr/0002-mosquitto-home-assistant.md).
 
@@ -26,7 +28,8 @@ infra/
     └── dashboards/             YAML dashboards (lovelace: dashboards)
 data/                           git-ignored, created on the server
 ├── mosquitto/                  retained messages + passwd (password file)
-└── homeassistant/              HA's /config: .storage, database, logs
+├── homeassistant/              HA's /config: .storage, database, logs
+└── pv-insight/                 database of pv-insight
 ```
 
 Everything HA writes at runtime (users, integrations, history) stays in `data/homeassistant`.
@@ -39,6 +42,7 @@ The repo only contains what we want to review and version.
 | MQTT passwords | `data/mosquitto/passwd` (hashed) | Peter, with `mosquitto_passwd` on the server |
 | MQTT password for HA | HA UI (stored in `data/homeassistant/.storage`) | Peter, in the browser |
 | MQTT password for a device | the device's firmware secrets (e.g. aquapilot `secrets.h`) | Peter, on the PC |
+| Inverter address, database password and heartbeat URL of `pv-insight` | `.env.pv-insight` in the repo folder | Peter, on the server |
 | R2 access key, healthchecks.io URLs | `.env` in the repo folder | Peter, on the server |
 | Private `age` key for the backups | password manager only, **never on the server** | Peter |
 
@@ -99,6 +103,9 @@ docker compose -f infra/docker-compose.yml run --rm mosquitto mosquitto_passwd /
 
 `-c` creates the file and is only used for the first user; it would overwrite an existing file.
 
+Create the settings of `pv-insight`: steps 1 to 3 of [its first start](#first-start-1), otherwise its
+database does not start. Then start everything:
+
 ```bash
 docker compose -f infra/docker-compose.yml up -d
 ```
@@ -142,12 +149,15 @@ The check comes after the restart: `configuration.yaml` is mounted as a single f
 container can still see the old version after a `git pull`. If the check fails, Home Assistant runs in
 recovery mode until the file is fixed.
 
+After a new version of `pv-insight`: see [below](#update).
+
 After a change to `mosquitto/`: `docker compose -f infra/docker-compose.yml restart mosquitto`.
 
 ## Backups
 
 Decision and retention: [ADR-0007](../docs/adr/0007-backups.md). Every night at 03:45 the container
-`backup` saves Mosquitto and Home Assistant to `~/heimserver-backups` and, encrypted, to Cloudflare R2.
+`backup` saves Mosquitto, Home Assistant and the database of `pv-insight` to `~/heimserver-backups` and,
+encrypted, to Cloudflare R2.
 
 | Task | Command, in `~/heimserver` |
 | --- | --- |
@@ -163,6 +173,12 @@ cp -n .env.example .env && chmod 600 .env
 ```
 
 Set `BACKUP_OFFSITE=off` in `.env` (`nano .env`) and check that `id -u` and `id -g` both print 1000.
+The database of `pv-insight` must be running, see [its first start](#first-start-1).
+
+For the alerts, create two checks at healthchecks.io: one for the backup (period 1 day, grace 2 hours)
+and one for the restore test (period 1 month, grace 2 days). Their ping URLs go into `.env` as
+`BACKUP_PING_URL` and `RESTORE_TEST_PING_URL`. **Without them, nobody notices a failed backup.**
+
 Then build the container, start the timers and save once:
 
 ```bash
@@ -179,9 +195,7 @@ infra/ops/backup.sh backup manual && infra/ops/backup.sh restore-test
    goes into the password manager, the public key (`age1…`) into `.env` as `BACKUP_AGE_RECIPIENT`.
 2. **Cloudflare → R2:** create the bucket `heimserver-backups` with jurisdiction EU, then an API token
    with *Object Read & Write* for **this bucket only**. Endpoint and keys go into `.env`.
-3. **healthchecks.io:** one check for the backup (period 1 day, grace 2 hours) and one for the restore
-   test (period 1 month, grace 2 days). The ping URLs go into `.env`.
-4. Set `BACKUP_OFFSITE=on`, then save and test once as in part 1.
+3. Set `BACKUP_OFFSITE=on`, then save and test once as in part 1.
 
 ### Restore
 
@@ -202,6 +216,8 @@ sudo mkdir data/homeassistant
 sudo tar -C data/homeassistant --numeric-owner -xzf <backup>.tar.gz
 docker compose -f infra/docker-compose.yml up -d --force-recreate homeassistant
 ```
+
+The database of `pv-insight` needs [other steps](#restore-the-database).
 
 ## Projects
 
@@ -258,7 +274,145 @@ Runs in its own Compose stack. It will publish system alerts to `arkraider/ops/<
 broker, and Home Assistant forwards them. It needs an MQTT user, ACL entries and a Home Assistant
 package here first (its ADR-0004).
 
-### pv-insight (planned)
+### pv-insight
 
-Will run as a service in this stack: an image from GHCR with a fixed version, plus a Home Assistant
-package copied here.
+Runs as two services in this stack: the logger `pv-insight` and its database `pv-insight-db`. The
+version of the logger is set in `docker-compose.yml`. A Home Assistant package follows later.
+
+#### First start
+
+On the server, in `~/heimserver`. Mosquitto and Home Assistant keep running. The image must be public
+on GHCR (repo `pv-insight`, README, *Release*).
+
+1. Get the new version and create the settings file:
+
+   ```bash
+   git pull
+   ```
+
+   ```bash
+   cp -n .env.pv-insight.example .env.pv-insight && chmod 600 .env.pv-insight
+   ```
+
+   Make a password for the database:
+
+   ```bash
+   openssl rand -hex 24
+   ```
+
+2. Only for the alert: at healthchecks.io, create a check with period 5 minutes and grace time
+   10 minutes.
+
+3. Fill in the file with `nano .env.pv-insight`. These settings only exist on the server:
+
+   | Setting | Value |
+   | --- | --- |
+   | `INVERTER_HOST` | Address of the inverter in the home network |
+   | `POSTGRES_PASSWORD` | The password from step 1 |
+   | `HEARTBEAT_URL` | Ping URL of the check; can stay empty |
+
+4. Check the connection to the inverter. This reads all values once and stores nothing:
+
+   ```bash
+   docker compose -f infra/docker-compose.yml run --rm --no-deps pv-insight probe --host <address of the inverter>
+   ```
+
+5. Start the logger; its database starts with it:
+
+   ```bash
+   docker compose -f infra/docker-compose.yml up -d pv-insight
+   ```
+
+   The log must show `Logger started` and no warning:
+
+   ```bash
+   docker compose -f infra/docker-compose.yml logs pv-insight
+   ```
+
+   After a minute there must be at least two rows:
+
+   ```bash
+   docker compose -f infra/docker-compose.yml exec pv-insight-db psql -U pv_insight -c "SELECT count(*), max(time) FROM measurements"
+   ```
+
+6. Include the database in the backup. If the backup is not set up yet, do
+   [part 1](#set-up-part-1-local-copies) now, including the alerts. Otherwise build it again and try it:
+
+   ```bash
+   infra/ops/install-backup.sh
+   ```
+
+   ```bash
+   infra/ops/backup.sh backup manual && infra/ops/backup.sh restore-test
+   ```
+
+7. Check that the gateway of the inverter's installer still works as before, and that the check at
+   healthchecks.io is "up". Test the alert once: stop the logger with
+   `docker compose -f infra/docker-compose.yml stop pv-insight`, wait 15 minutes for the message and
+   start it again with `up -d pv-insight`.
+
+#### Update
+
+A new version reaches the server through a commit that changes `docker-compose.yml`. Save the database
+first, because a new version can change the tables:
+
+```bash
+infra/ops/backup.sh backup manual
+```
+
+```bash
+git pull
+```
+
+```bash
+docker compose -f infra/docker-compose.yml up -d pv-insight
+```
+
+Only if the version of `timescale/timescaledb` has changed, update the extension as well and make a new
+backup. Older backups can only be restored with the version they come from:
+
+```bash
+docker compose -f infra/docker-compose.yml exec pv-insight-db psql -X -U pv_insight -c "ALTER EXTENSION timescaledb UPDATE"
+```
+
+#### Restore the database
+
+Unpack the backup and copy the dump into the database container. `timescaledb-version` must be the
+version that is running:
+
+```bash
+mkdir /tmp/pv && tar -C /tmp/pv -xzf <backup>.tar.gz && cat /tmp/pv/timescaledb-version
+docker compose -f infra/docker-compose.yml cp /tmp/pv/pv_insight.dump pv-insight-db:/tmp/pv_insight.dump
+```
+
+Open a shell in the container:
+
+```bash
+docker compose -f infra/docker-compose.yml exec pv-insight-db bash
+```
+
+Restore into a second database, in this shell:
+
+```bash
+createdb -U pv_insight pv_insight_restored
+psql -U pv_insight -d pv_insight_restored -c "CREATE EXTENSION IF NOT EXISTS timescaledb"
+psql -U pv_insight -d pv_insight_restored -c "SELECT timescaledb_pre_restore()"
+pg_restore -U pv_insight -d pv_insight_restored --exit-on-error /tmp/pv_insight.dump
+psql -U pv_insight -d pv_insight_restored -c "SELECT timescaledb_post_restore()"
+psql -U pv_insight -d pv_insight_restored -c "SELECT count(*), min(time), max(time) FROM measurements"
+exit
+```
+
+If the last numbers look right, let the restored database take the place of the old one. No other
+program may be connected to the old one, otherwise the renaming fails. Rows stored after the backup are
+then only in `pv_insight_old`:
+
+```bash
+docker compose -f infra/docker-compose.yml stop pv-insight
+docker compose -f infra/docker-compose.yml exec pv-insight-db psql -U pv_insight -d postgres -c "ALTER DATABASE pv_insight RENAME TO pv_insight_old"
+docker compose -f infra/docker-compose.yml exec pv-insight-db psql -U pv_insight -d postgres -c "ALTER DATABASE pv_insight_restored RENAME TO pv_insight"
+docker compose -f infra/docker-compose.yml start pv-insight
+```
+
+Delete `/tmp/pv` on the server and `/tmp/pv_insight.dump` in the container afterwards; they contain
+household data. More about these steps: `docs/backup.md` in the repo `pv-insight`.
