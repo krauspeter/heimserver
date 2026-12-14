@@ -44,6 +44,7 @@ jobs:
           sed 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=ci/' .env.pv-insight.example \
             > .env.pv-insight
           printf 'BACKUP_OFFSITE=off\nBACKUP_SOURCES=pv-insight\n' > .env
+          printf 'BACKUP_UID=%s\nBACKUP_GID=%s\n' "$(id -u)" "$(id -g)" >> .env
           dc() { docker compose -f infra/docker-compose.yml --profile ops "$@"; }
           dc up --detach --wait pv-insight-db
           dc exec -T pv-insight-db psql -v ON_ERROR_STOP=1 -U pv_insight \
