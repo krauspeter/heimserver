@@ -52,7 +52,7 @@ is planned.
 | AquaPilot package and dashboard | 🚧 loaded, the device is not connected yet |
 | `pv-insight` as a container | ⏳ planned |
 | Waste collection and weather reminders as a Home Assistant package | ⏳ planned |
-| Backups | ⏳ planned |
+| Nightly backup of Mosquitto and Home Assistant | 🚧 built, not set up on the server yet |
 | Remote access via Tailscale | ⏳ planned |
 
 ## Deploy
@@ -72,7 +72,9 @@ service. First start, MQTT users and all commands: [`infra/README.md`](infra/REA
 
 - **Updates:** Debian security updates run automatically (`unattended-upgrades`). A concept for the
   container images is planned.
-- **Backups:** planned for this stack; TopStack has its own.
+- **Backups:** built, set-up on the server pending: every night, local and encrypted in Cloudflare R2
+  ([ADR 0007](docs/adr/0007-backups.md)), set up with [`infra/README.md`](infra/README.md#backups);
+  TopStack has its own.
 - **Power consumption:** measurement planned.
 
 ## Decisions
@@ -83,6 +85,7 @@ service. First start, MQTT users and all commands: [`infra/README.md`](infra/REA
 - [0004 – Debian 13 without a desktop as the server OS](docs/adr/0004-debian-13.md)
 - [0005 – One MQTT broker for all projects](docs/adr/0005-one-mqtt-broker.md)
 - [0006 – Three ways for a project to dock on](docs/adr/0006-how-projects-dock-on.md)
+- [0007 – One nightly backup for everything outside TopStack](docs/adr/0007-backups.md)
 
 ## License
 

@@ -34,3 +34,19 @@ services:
       - /etc/localtime:/etc/localtime:ro
     depends_on:
       - mosquitto
+
+  # Backups (ADR 0007). Only runs on demand, every night through a systemd timer:
+  #   infra/ops/backup.sh backup nightly
+  backup:
+    build: ./backup
+    image: heimserver-backup:local
+    profiles: [ops]
+    env_file:
+      - path: ../.env
+        required: false
+    volumes:
+      - ../data/mosquitto:/data/mosquitto:ro
+      # Writable: SQLite needs its lock files next to the database, the script only reads.
+      - ../data/homeassistant:/data/homeassistant
+      # Outside the repo; infra/ops/backup.sh creates the folder.
+      - ../../heimserver-backups:/backups
