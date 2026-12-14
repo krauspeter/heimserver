@@ -12,9 +12,10 @@
 #   <source>/manual   10   made by hand
 #
 # A new source is a file in sources/ with collect_<name> and verify_<name>, plus its name in SOURCES.
+# If it also has restore_<name>, the restore test calls that after verify_<name>.
 set -euo pipefail
 
-SOURCES=${BACKUP_SOURCES:-mosquitto homeassistant}
+SOURCES=${BACKUP_SOURCES:-mosquitto homeassistant pv-insight}
 BACKUP_UID=${BACKUP_UID:-1000}
 BACKUP_GID=${BACKUP_GID:-1000}
 BACKUP_OFFSITE=${BACKUP_OFFSITE:-on}  # off = local copy only (tests, first setup)
@@ -139,6 +140,7 @@ check() {  # check <source>: unpack the newest backup and look inside
   mkdir "$dir"
   tar -C "$dir" -xzf "/backups/$src/$file"
   "verify_$src" "$dir"
+  if declare -F "restore_$src" >/dev/null; then "restore_$src" "$dir"; fi
   if offsite; then
     offsite_ready
     tier=${file%%/*}
@@ -190,5 +192,5 @@ case "${1:-}" in
     ;;
   restore-test) run_each check "${RESTORE_TEST_PING_URL:-}" ;;
   list) list ;;
-  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

@@ -26,7 +26,7 @@ We choose **option 3**:
 | Way | When | Examples |
 | --- | --- | --- |
 | Device | Own hardware in the home network, speaks only MQTT | `aquapilot` |
-| Service in the shared stack | Runs permanently and is closely tied to the broker and Home Assistant | `pv-insight` (planned) |
+| Service in the shared stack | Runs permanently and is closely tied to the broker and Home Assistant | `pv-insight` |
 | Own stack | Own releases and data, must keep running without the shared stack | `topstack`, `arkraider` (planned) |
 
 For all three: shared services (broker, Home Assistant) exist only once and belong to this repo. A

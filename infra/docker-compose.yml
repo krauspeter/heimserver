@@ -35,6 +35,50 @@ services:
     depends_on:
       - mosquitto
 
+  # PV data logger (repo pv-insight). Settings and first start: infra/README.md
+  pv-insight:
+    image: ghcr.io/krauspeter/pv-insight:0.1.0
+    restart: unless-stopped
+    env_file: &pv-insight-settings
+      # Optional, so that commands for the other services also work without it. The database then
+      # does not start, and the logger waits for it.
+      - path: ../.env.pv-insight
+        required: false
+    networks: [pv-insight]
+    depends_on:
+      pv-insight-db:
+        condition: service_healthy
+    # Time to finish the current cycle and to write the buffered rows
+    stop_grace_period: 90s
+
+  # Only for pv-insight. It has no port, so it cannot be reached from the home network.
+  pv-insight-db:
+    # Update it together with the extension, see infra/README.md.
+    image: &timescaledb timescale/timescaledb:2.32.3-pg17
+    restart: unless-stopped
+    env_file: *pv-insight-settings
+    environment: &pv-insight-database
+      POSTGRES_USER: pv_insight
+      POSTGRES_DB: pv_insight
+    networks: [pv-insight]
+    volumes:
+      - ../data/pv-insight:/var/lib/postgresql/data
+    healthcheck: &postgres-ready
+      # Over TCP, because during its first start the server only listens on a local socket.
+      test: pg_isready --host 127.0.0.1 --username pv_insight
+      interval: 5s
+      start_period: 60s
+
+  # Empty throwaway database for the restore test; infra/ops/backup.sh starts and removes it.
+  pv-insight-restore-test:
+    image: *timescaledb
+    profiles: [ops]
+    environment:
+      <<: *pv-insight-database
+      POSTGRES_PASSWORD: restore-test  # not a secret: only made for the test
+    networks: [pv-insight]
+    healthcheck: *postgres-ready
+
   # Backups (ADR 0007). Only runs on demand, every night through a systemd timer:
   #   infra/ops/backup.sh backup nightly
   backup:
@@ -44,9 +88,15 @@ services:
     env_file:
       - path: ../.env
         required: false
+      - path: ../.env.pv-insight
+        required: false
+    networks: [pv-insight]
     volumes:
       - ../data/mosquitto:/data/mosquitto:ro
       # Writable: SQLite needs its lock files next to the database, the script only reads.
       - ../data/homeassistant:/data/homeassistant
       # Outside the repo; infra/ops/backup.sh creates the folder.
       - ../../heimserver-backups:/backups
+
+networks:
+  pv-insight:

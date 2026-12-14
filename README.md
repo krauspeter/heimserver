@@ -15,8 +15,8 @@ the server. The projects themselves live in their own repos and dock on here.
 
                   ┌─ shared stack (this repo) ─────────────┐
  aquapilot ─MQTT─►│ Mosquitto ◄────► Home Assistant ───────┼──► companion app
-                  │     ▲                                  │    (notifications)
- PV inverter ─────┼► pv-insight *                          │
+                  │     ▲ MQTT *                           │    (notifications)
+ PV inverter ─────┼► pv-insight                            │
                   └─────▲──────────────────────────────────┘
                         │ MQTT (system alerts) *
                   ┌─ own stacks (own repos) ───────────────┐
@@ -40,7 +40,7 @@ is planned.
 | Project | What it does | Docks on as | Status |
 | --- | --- | --- | --- |
 | [`aquapilot`](https://github.com/krauspeter/aquapilot) | Automatic plant watering (embedded) | Device; Home Assistant package and dashboard | Configuration loaded, device not connected yet |
-| [`pv-insight`](https://github.com/krauspeter/pv-insight) | PV data logger, dashboards, forecast | Service in the shared stack | Planned |
+| [`pv-insight`](https://github.com/krauspeter/pv-insight) | PV data logger, dashboards, forecast | Service in the shared stack | Logger built in, not started on the server yet |
 | [`topstack`](https://github.com/krauspeter/topstack) | Life tracker and tournaments for a Magic group | Own stack; MQTT later, with its hardware controller | In production |
 | [`arkraider`](https://github.com/krauspeter/arkraider) | Stock and price monitor for gaming hardware | Own stack; system alerts via MQTT | Planned |
 
@@ -50,9 +50,9 @@ is planned.
 | --- | --- |
 | Compose stack with Mosquitto and Home Assistant | ✅ running since 2026-12-13 |
 | AquaPilot package and dashboard | 🚧 loaded, the device is not connected yet |
-| `pv-insight` as a container | ⏳ planned |
+| `pv-insight` logger and database | 🚧 built, not started on the server yet |
 | Waste collection and weather reminders as a Home Assistant package | ⏳ planned |
-| Nightly backup of Mosquitto and Home Assistant | 🚧 built, not set up on the server yet |
+| Nightly backup of Mosquitto, Home Assistant and the `pv-insight` database | 🚧 built, not set up on the server yet |
 | Remote access via Tailscale | ⏳ planned |
 
 ## Deploy

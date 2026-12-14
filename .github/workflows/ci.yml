@@ -24,12 +24,12 @@ jobs:
         run: pipx run yamllint==1.38.0 -s .
 
       - name: Compose config
-        run: docker compose -f infra/docker-compose.yml config -q
+        run: docker compose -f infra/docker-compose.yml --profile ops config -q
 
   backup:
     name: Lint and test the backup
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
@@ -38,3 +38,20 @@ jobs:
 
       - name: Back up and restore made-up data
         run: bash infra/backup/test.sh
+
+      - name: Back up and restore with the real Compose file and server script
+        run: |
+          sed 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=ci/' .env.pv-insight.example \
+            > .env.pv-insight
+          printf 'BACKUP_OFFSITE=off\nBACKUP_SOURCES=pv-insight\n' > .env
+          printf 'BACKUP_UID=%s\nBACKUP_GID=%s\n' "$(id -u)" "$(id -g)" >> .env
+          dc() { docker compose -f infra/docker-compose.yml --profile ops "$@"; }
+          dc up --detach --wait pv-insight-db
+          dc exec -T pv-insight-db psql -v ON_ERROR_STOP=1 -U pv_insight \
+            -c "CREATE TABLE measurements (time timestamptz PRIMARY KEY)" \
+            -c "SELECT create_hypertable('measurements', by_range('time'))" \
+            -c "INSERT INTO measurements VALUES (now())"
+          dc build backup
+          infra/ops/backup.sh backup nightly
+          infra/ops/backup.sh restore-test
+          test -z "$(dc ps --all --quiet pv-insight-restore-test)"
