@@ -8,7 +8,8 @@ collect_homeassistant() {  # collect_homeassistant <target folder>
   local src=/data/homeassistant
   tar -C "$src" --numeric-owner -cf - \
     --exclude="./$HA_DB*" --exclude='./*.log*' --exclude='./backups' --exclude='./deps' \
-    --exclude='./tts' --exclude='__pycache__' --exclude='./configuration.yaml' \
+    --exclude='./tts' --exclude='__pycache__' --exclude='./.cache' --exclude='./.ha_run.lock' \
+    --exclude='./configuration.yaml' \
     --exclude='./packages' --exclude='./dashboards' . | tar -C "$1" --numeric-owner -xf -
   if [ -f "$src/$HA_DB" ]; then
     # The database is in use. VACUUM INTO reads it in a single transaction and writes a consistent
