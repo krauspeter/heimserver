@@ -251,23 +251,22 @@ Part 1 must work first. The steps are the same as for TopStack, but with a bucke
    `https://<account id>.eu.r2.cloudflarestorage.com`, into the password manager. Cloudflare shows the
    secret only once.
 
-**2. Key pair**, on the PC, never on the server. Install `age` once, in PowerShell:
+**2. Key pair**, on the PC, never on the server. It is made with the same version of `age` as in the
+backup container, in a throwaway container. Nothing is stored. In PowerShell, with Docker Desktop
+running:
 
 ```powershell
-winget install FiloSottile.age
+docker run --rm debian:13-slim sh -c "apt-get update -qq && apt-get install -y -qq age >/dev/null && age-keygen"
 ```
 
-Then, in a new Git Bash, print a new key pair. Nothing is stored:
-
-```bash
-age-keygen
-```
+Do not use `age-keygen` from a newer `age` here: from version 1.4 it can make post-quantum keys
+(`age1pq1…`), and the backup then fails with `age-plugin-pq: executable file not found`.
 
 The output has three lines: `# created: …`, `# public key: age1…` and `AGE-SECRET-KEY-1…`.
 
 - Put **all three lines** into the password manager as one note, "heimserver backup key". Print it as
   well and keep it in a safe place: without it, the copies in R2 are worthless.
-- Close the Git Bash window afterwards.
+- Close the PowerShell window afterwards.
 - Only the public key (`age1…`) goes to the server, into `.env`.
 
 **3. Settings**, on the server, with `nano .env`:
@@ -327,8 +326,13 @@ The database of `pv-insight` needs [other steps](#restore-the-database).
 When the local copies are lost, and once to check the key. On the PC, in a folder that is **not**
 synchronised to a cloud: the files contain household data and the key opens all copies.
 
-`age` must be installed, see [part 2](#set-up-part-2-encrypted-copies-in-r2), step 2. Open Git Bash
-and create the folder:
+Install `age` once, in PowerShell. Newer versions can decrypt the keys made in part 2:
+
+```powershell
+winget install FiloSottile.age
+```
+
+Then open a new Git Bash and create the folder:
 
 ```bash
 mkdir -p /c/restore && cd /c/restore
