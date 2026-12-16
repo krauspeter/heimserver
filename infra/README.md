@@ -50,7 +50,50 @@ The repo only contains what we want to review and version.
 
 Done on 2026-12-13; only needed again for a new server. On the server.
 
-### 1. Free port 1883
+### 1. Let the network come up before Docker
+
+Added on 2026-12-16, after the server had already been running. The Debian installer writes the wired
+interface as `allow-hotplug`. Then `network-online.target` is reached before DHCP has given the server
+an address, and Docker starts the containers too early. They find no DNS server in the host's
+`/etc/resolv.conf`, fall back to `127.0.0.1` on the host, where none is running, and keep this until
+they are created again. Containers in their own network then cannot look up any name: after a reboot,
+`pv-insight` could no longer reach healthchecks.io. Home Assistant uses the host network and is not
+affected.
+
+The interface must be listed as `auto`, not as `allow-hotplug`:
+
+```bash
+grep -E '^(auto|allow-hotplug) ' /etc/network/interfaces
+```
+
+If it says `allow-hotplug enp1s0` (the name can differ), keep a copy and change it:
+
+```bash
+sudo cp /etc/network/interfaces /etc/network/interfaces.bak
+```
+
+```bash
+sudo sed -i 's/^allow-hotplug enp1s0$/auto enp1s0/' /etc/network/interfaces
+```
+
+It takes effect at the next boot. Do not restart `networking` over SSH: if the network does not come
+up, only the console is left to put the copy back. After the reboot, `Network is Online` must come
+after the addresses of `enp1s0`:
+
+```bash
+sudo journalctl -b -o short-precise --no-pager | grep -E 'Network is Online|Started docker.service|enp1s0: (leased|adding address)'
+```
+
+Once the stack runs, `ExtServers` must list the DNS servers of the router, not `host(127.0.0.1)`:
+
+```bash
+docker compose -f infra/docker-compose.yml exec pv-insight cat /etc/resolv.conf
+```
+
+If a container shows `host(127.0.0.1)` anyway, create it again, e.g.
+`docker compose -f infra/docker-compose.yml up -d --force-recreate pv-insight`.
+
+### 2. Free port 1883
 
 Only if an old TopStack broker is still there; a new server can skip this step.
 
@@ -77,7 +120,7 @@ The port is free when this prints nothing:
 ss -ltn | grep 1883
 ```
 
-### 2. Start the stack
+### 3. Start the stack
 
 ```bash
 git clone https://github.com/krauspeter/heimserver.git ~/heimserver
