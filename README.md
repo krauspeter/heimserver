@@ -40,7 +40,7 @@ is planned.
 | Project | What it does | Docks on as | Status |
 | --- | --- | --- | --- |
 | [`aquapilot`](https://github.com/krauspeter/aquapilot) | Automatic plant watering (embedded) | Device; Home Assistant package and dashboard | Configuration loaded, device not connected yet |
-| [`pv-insight`](https://github.com/krauspeter/pv-insight) | PV data logger, dashboards, forecast | Service in the shared stack | Logger built in, not started on the server yet |
+| [`pv-insight`](https://github.com/krauspeter/pv-insight) | PV data logger, dashboards, forecast | Service in the shared stack | Logger running |
 | [`topstack`](https://github.com/krauspeter/topstack) | Life tracker and tournaments for a Magic group | Own stack; MQTT later, with its hardware controller | In production |
 | [`arkraider`](https://github.com/krauspeter/arkraider) | Stock and price monitor for gaming hardware | Own stack; system alerts via MQTT | Planned |
 
@@ -50,9 +50,9 @@ is planned.
 | --- | --- |
 | Compose stack with Mosquitto and Home Assistant | ✅ running since 2026-12-13 |
 | AquaPilot package and dashboard | 🚧 loaded, the device is not connected yet |
-| `pv-insight` logger and database | 🚧 built, not started on the server yet |
+| `pv-insight` logger and database | ✅ running since 2026-12-16 |
 | Waste collection and weather reminders as a Home Assistant package | ⏳ planned |
-| Nightly backup of Mosquitto, Home Assistant and the `pv-insight` database | 🚧 built, not set up on the server yet |
+| Nightly backup of Mosquitto, Home Assistant and the `pv-insight` database | ✅ local copies since 2026-12-16; 🚧 the encrypted copy in R2 is not set up yet |
 | Remote access via Tailscale | ⏳ planned |
 
 ## Deploy

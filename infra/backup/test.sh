@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests the backup tool with made-up data in throwaway Docker volumes; no real data, no R2 account.
-# A local folder plays the role of R2. Runs in the CI and by hand: bash infra/backup/test.sh
+# A local folder plays the role of R2, a small web server the role of healthchecks.io. Runs in the CI and by hand: bash infra/backup/test.sh
 # shellcheck disable=SC2016  # single quotes on purpose: the container expands them
 set -euo pipefail
 export MSYS_NO_PATHCONV=1  # Git Bash: do not rewrite container paths
@@ -16,7 +16,7 @@ MOUNTS=(-v hsbt-mosquitto:/data/mosquitto -v hsbt-ha:/data/homeassistant
   -v hsbt-backups:/backups -v hsbt-remote:/remote -v hsbt-key:/key)
 
 cleanup() {
-  docker rm -f -v hsbt-writer hsbt-db hsbt-restore >/dev/null 2>&1 || true
+  docker rm -f -v hsbt-writer hsbt-db hsbt-restore hsbt-hc >/dev/null 2>&1 || true
   docker network rm hsbt >/dev/null 2>&1 || true
   docker volume rm "${VOLUMES[@]}" >/dev/null 2>&1 || true
 }
@@ -28,7 +28,16 @@ tool() {
   docker run --rm --network hsbt "${MOUNTS[@]}" -e DATABASE_URL="$DB_URL" \
     -e PV_TEST_URL=postgresql://pv_insight:test@hsbt-restore/pv_insight -e RCLONE_CONFIG_R2_TYPE=local -e R2_BUCKET=/remote \
     -e R2_ENDPOINT=x -e R2_ACCESS_KEY_ID=x -e R2_SECRET_ACCESS_KEY=x \
-    -e BACKUP_AGE_RECIPIENT="$RECIPIENT" "${EXTRA[@]}" "$IMAGE" "$@"
+    -e BACKUP_AGE_RECIPIENT="$RECIPIENT" -e BACKUP_PING_URL=http://hsbt-hc/backup \
+    -e RESTORE_TEST_PING_URL=http://hsbt-hc/restore-test "${EXTRA[@]}" "$IMAGE" "$@"
+}
+pings() { docker logs hsbt-hc 2>&1 | grep -c "GET $1 " || true; }  # pings <path>: how many so far
+expect_ping() {  # expect_ping <path> <count before>: the log of the web server can lag a little
+  for _ in $(seq 20); do
+    [ "$(pings "$1")" -gt "$2" ] && return
+    sleep 0.5
+  done
+  bad "no ping to $1"
 }
 start_db() {  # start_db <name>: a fresh, empty database
   docker rm -f -v "$1" >/dev/null 2>&1 || true
@@ -48,6 +57,11 @@ EXTRA=(-e BACKUP_OFFSITE=on)
 
 docker build -q -t "$IMAGE" . >/dev/null
 docker network create hsbt >/dev/null
+# Answers every ping with 200; the requests show up in its log.
+docker run -d --name hsbt-hc --network hsbt python:3.13-alpine python -u -c 'import http.server as h
+class Ping(h.BaseHTTPRequestHandler):
+    def do_GET(self): self.send_response(200); self.end_headers()
+h.HTTPServer(("", 80), Ping).serve_forever()' >/dev/null
 start_db hsbt-db
 start_db hsbt-restore
 
@@ -72,19 +86,25 @@ docker run -d --name hsbt-writer "${MOUNTS[@]}" --entrypoint bash "$IMAGE" -c \
 sleep 1
 
 tool backup manual || bad "backup of a database in use"
+expect_ping /backup 0
 ok "backup of a database in use"
 [ "$(docker inspect -f '{{.State.Running}}' hsbt-writer)" = true ] || bad "the writer was disturbed"
 ok "the writer was not disturbed"
 
 tool restore-test || bad "restore test"
+expect_ping /restore-test 0
 content="SELECT count(*), md5(string_agg(m::text, '' ORDER BY time)) FROM measurements m"
 [ "$(db hsbt-db "$content")" = "$(db hsbt-restore "$content")" ] || bad "restored measurements"
 [ "$(db hsbt-restore "SELECT count(*) FROM show_chunks('measurements')")" -ge 7 ] || bad "restored chunks"
 ok "restore test, and the restored measurements are the same"
 
-sh_in 'mkdir /tmp/m /tmp/h
+ROWS=$(db hsbt-db "SELECT count(*) FROM measurements")
+sh_in "ROWS=$ROWS; "'mkdir /tmp/m /tmp/h
   age -d -i /key/key.txt /remote/mosquitto/manual/*.age | tar -xzf - -C /tmp/m
   age -d -i /key/key.txt /remote/homeassistant/manual/*.age | tar -xzf - -C /tmp/h
+  mkdir /tmp/p; age -d -i /key/key.txt /remote/pv-insight/manual/*.age | tar -xzf - -C /tmp/p
+  pg_restore --list /tmp/p/pv_insight.dump | grep -q " TABLE DATA public measurements "
+  [ "$(cat /tmp/p/rows)" = "$ROWS" ] && [ -s /tmp/p/timescaledb-version ]
   cmp /data/mosquitto/passwd /tmp/m/passwd
   [ "$(stat -c %u /tmp/m/passwd)" = 1883 ]
   [ "$(sqlite3 /tmp/h/home-assistant_v2.db "SELECT count(*) >= 200000 FROM states")" = 1 ]
@@ -102,14 +122,32 @@ sh_in '[ "$(ls /backups/mosquitto/manual/*.tar.gz | wc -l)" = 10 ]
   [ "$(ls /remote/mosquitto/manual/*.age | wc -l)" = 10 ]
   [ -e /backups/mosquitto/manual/notes.txt ]
   [ "$(ls /backups/homeassistant/manual/*.tar.gz | wc -l)" = 2 ]
-  ls /backups/mosquitto/manual/*.tar.gz | grep -vq 202001' || bad "retention"
+  ls /backups/mosquitto/manual/*.tar.gz | grep -vq 202001
+  for d in /backups/mosquitto/manual /remote/mosquitto/manual; do
+    ! ls "$d" | grep -q 20200114 && ls "$d" | grep -q 20200115
+  done' || bad "retention"
 ok "only the oldest backups are removed"
 
 EXTRA=(-e BACKUP_OFFSITE=on -e R2_ENDPOINT=)
 sh_in '[ ! -e /backups/mosquitto/daily ]' || bad "daily must not exist yet"
+fails=$(pings /backup/fail)
 if tool backup nightly 2>/dev/null; then bad "missing R2 settings must count as a failure"; fi
 sh_in '[ "$(ls /backups/mosquitto/daily/*.tar.gz | wc -l)" = 1 ]' || bad "local copy without R2"
+expect_ping /backup/fail "$fails"
 ok "without R2 settings: local copy exists, run counts as failed"
+
+# R2 can be read, but not written to, for example with a token that may only read.
+EXTRA=(-e BACKUP_OFFSITE=on -e R2_BUCKET=/remote-read-only -v hsbt-remote:/remote-read-only:ro)
+# The folders exist, so that only the upload fails and not the listing.
+sh_in 'mkdir -p /remote/mosquitto/daily /remote/homeassistant/daily /remote/pv-insight/daily'
+fails=$(pings /backup/fail)
+sleep 1
+if out=$(tool backup nightly 2>&1); then bad "a failed upload must count as a failure"; fi
+grep -q 'upload to R2 failed, the local copy is kept' <<<"$out" || bad "failed upload: $out"
+sh_in '[ "$(ls /backups/pv-insight/daily/*.tar.gz | wc -l)" = 2 ]
+  [ -z "$(ls /remote/pv-insight/daily)" ]' || bad "local copy after a failed upload"
+expect_ping /backup/fail "$fails"
+ok "a failed upload raises the alarm and keeps the local copy"
 EXTRA=(-e BACKUP_OFFSITE=on)
 
 sleep 1
@@ -142,6 +180,15 @@ if tool backup manual 2>/dev/null; then bad "an unreachable database must count 
 sh_in '[ "$(ls /backups/pv-insight/manual/*.tar.gz | wc -l)" = 4 ]
   [ "$(ls /backups/homeassistant/manual/*.tar.gz | wc -l)" = 4 ]' || bad "unreachable database"
 ok "an unreachable database fails the run, but not the other sources"
+
+sh_in 'rm "$(ls /remote/homeassistant/manual/*.age | tail -n1)"'
+EXTRA=(-e BACKUP_OFFSITE=on -e BACKUP_SOURCES=homeassistant)
+fails=$(pings /restore-test/fail)
+if out=$(tool restore-test 2>&1); then bad "a missing copy in R2 must be noticed"; fi
+grep -q 'copy in R2 is missing or changed' <<<"$out" || bad "missing copy in R2: $out"
+expect_ping /restore-test/fail "$fails"
+EXTRA=(-e BACKUP_OFFSITE=on)
+ok "a missing copy in R2 is noticed and raises the alarm"
 
 sh_in 'f=$(ls /backups/mosquitto/manual/*.tar.gz | tail -n1); echo x >>"$f"'
 if out=$(tool restore-test 2>&1); then bad "a damaged backup must be noticed"; fi

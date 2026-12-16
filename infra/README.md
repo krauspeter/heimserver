@@ -191,23 +191,83 @@ infra/ops/backup.sh backup manual && infra/ops/backup.sh restore-test
 
 ### Set up, part 2: encrypted copies in R2
 
-1. **Key pair**, on the PC and not on the server: `age-keygen`. The private key (`AGE-SECRET-KEY-…`)
-   goes into the password manager, the public key (`age1…`) into `.env` as `BACKUP_AGE_RECIPIENT`.
-2. **Cloudflare → R2:** create the bucket `heimserver-backups` with jurisdiction EU, then an API token
-   with *Object Read & Write* for **this bucket only**. Endpoint and keys go into `.env`.
-3. Set `BACKUP_OFFSITE=on`, then save and test once as in part 1.
+Part 1 must work first. The steps are the same as for TopStack, but with a bucket of its own.
+
+**1. Cloudflare R2**, on the PC in the browser:
+
+1. Cloudflare dashboard → **R2 Object Storage**. It is already activated for TopStack; 10 GB a month
+   are free.
+2. **Create bucket**: name `heimserver-backups`, under **Location** choose *Specify jurisdiction* →
+   **European Union (EU)**.
+3. In the bucket → **Settings** → **Object lifecycle rules** → **Add rule**: delete all objects after
+   **200 days**. The script removes old copies itself; the rule is only the safety net. Copies made by
+   hand (`manual`) that are older than 200 days are then only kept on the server.
+4. R2 → **Manage API tokens** → **Create Account API token**: name `heimserver-backup`, permission
+   **Object Read & Write**, **Apply to specific buckets only** → `heimserver-backups`.
+5. Put the **Access Key ID**, the **Secret Access Key** and the endpoint for the EU,
+   `https://<account id>.eu.r2.cloudflarestorage.com`, into the password manager. Cloudflare shows the
+   secret only once.
+
+**2. Key pair**, on the PC, never on the server. Install `age` once, in PowerShell:
+
+```powershell
+winget install FiloSottile.age
+```
+
+Then, in a new Git Bash, print a new key pair. Nothing is stored:
+
+```bash
+age-keygen
+```
+
+The output has three lines: `# created: …`, `# public key: age1…` and `AGE-SECRET-KEY-1…`.
+
+- Put **all three lines** into the password manager as one note, "heimserver backup key". Print it as
+  well and keep it in a safe place: without it, the copies in R2 are worthless.
+- Close the Git Bash window afterwards.
+- Only the public key (`age1…`) goes to the server, into `.env`.
+
+**3. Settings**, on the server, with `nano .env`:
+
+```
+BACKUP_OFFSITE=on
+BACKUP_AGE_RECIPIENT=age1…
+R2_ENDPOINT=https://<account id>.eu.r2.cloudflarestorage.com
+R2_ACCESS_KEY_ID=…
+R2_SECRET_ACCESS_KEY=…
+```
+
+`R2_BUCKET` stays `heimserver-backups`.
+
+**4. Save and test**, on the server:
+
+```bash
+infra/ops/backup.sh backup manual
+```
+
+```bash
+infra/ops/backup.sh list
+```
+
+```bash
+infra/ops/backup.sh restore-test
+```
+
+Every source must be listed under `(local)` and under `(R2)`, and the test must end with `ok` for every
+source and `done`. It also compares the checksum of the copy in R2.
+
+**5. Check the key once for every source** (`mosquitto`, `homeassistant`, `pv-insight`): follow
+[Restore from R2](#restore-from-r2) up to the list of the files. Only this shows that the key in the
+password manager fits. For `pv-insight`, also restore it once into a second database, as a test, see
+[its steps](#restore-the-database).
 
 ### Restore
 
-The copies in `~/heimserver-backups` can be used directly. A copy from R2 is first decrypted on the PC
-with the private key and then copied to the server:
+The copies in `~/heimserver-backups` can be used directly. If they are gone, take the copy from R2,
+see [below](#restore-from-r2).
 
-```bash
-age -d -i key.txt -o homeassistant.tar.gz homeassistant-<time>-nightly.tar.gz.age
-```
-
-Delete `key.txt` on the PC afterwards. Then on the server, with Home Assistant as the example
-(Mosquitto works the same way). The old folder is kept until everything works:
+On the server, with Home Assistant as the example (Mosquitto works the same way). The old folder is
+kept until everything works:
 
 ```bash
 docker compose -f infra/docker-compose.yml stop homeassistant
@@ -218,6 +278,59 @@ docker compose -f infra/docker-compose.yml up -d --force-recreate homeassistant
 ```
 
 The database of `pv-insight` needs [other steps](#restore-the-database).
+
+### Restore from R2
+
+When the local copies are lost, and once to check the key. On the PC, in a folder that is **not**
+synchronised to a cloud: the files contain household data and the key opens all copies.
+
+`age` must be installed, see [part 2](#set-up-part-2-encrypted-copies-in-r2), step 2. Open Git Bash
+and create the folder:
+
+```bash
+mkdir -p /c/restore && cd /c/restore
+```
+
+1. In the browser: Cloudflare → R2 → `heimserver-backups` → `<source>/daily` → the newest
+   `….tar.gz.age` → **Download**. Move it to `C:\restore`.
+2. Write the key from the password manager into a file, not with Notepad: run the command, paste the
+   note with **Shift+Insert** or a right click (Ctrl+V does not work in Git Bash), press Enter and then
+   Ctrl+D.
+
+   ```bash
+   cat > key.txt
+   ```
+
+   This must print `1`:
+
+   ```bash
+   grep -c AGE-SECRET-KEY key.txt
+   ```
+
+3. Decrypt the copy, with its name instead of `<name>`, and delete the key:
+
+   ```bash
+   age -d -i key.txt -o <name>.tar.gz <name>.tar.gz.age && rm key.txt
+   ```
+
+4. Show the files in it. If this works, the key fits:
+
+   ```bash
+   tar -tzf <name>.tar.gz
+   ```
+
+   Only checking the key? Then delete the folder now with `rm -r /c/restore` and stop here.
+
+5. Copy it to the server, with your user and the server's address:
+
+   ```bash
+   scp <name>.tar.gz <user>@<server>:~/
+   ```
+
+6. On the server, in `~/heimserver`, continue with `~/<name>.tar.gz` in place of `<backup>.tar.gz`:
+   for Mosquitto and Home Assistant as [above](#restore), for `pv-insight` with
+   [its steps](#restore-the-database).
+7. Delete the copies on the PC (`rm -r /c/restore`) and on the server (`rm ~/<name>.tar.gz`).
 
 ## Projects
 
@@ -400,6 +513,17 @@ psql -U pv_insight -d pv_insight_restored -c "SELECT timescaledb_pre_restore()"
 pg_restore -U pv_insight -d pv_insight_restored --exit-on-error /tmp/pv_insight.dump
 psql -U pv_insight -d pv_insight_restored -c "SELECT timescaledb_post_restore()"
 psql -U pv_insight -d pv_insight_restored -c "SELECT count(*), min(time), max(time) FROM measurements"
+```
+
+To only test the backup, delete the second database again, still in this shell:
+
+```bash
+dropdb -U pv_insight pv_insight_restored
+```
+
+In both cases, leave the shell of the container:
+
+```bash
 exit
 ```
 

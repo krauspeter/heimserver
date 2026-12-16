@@ -145,7 +145,8 @@ check() {  # check <source>: unpack the newest backup and look inside
     offsite_ready
     tier=${file%%/*}
     want=$(sed -n 's/^age //p' "/backups/$src/$file.sha256")
-    got=$(rclone cat "r2:$R2_BUCKET/$src/$tier/${file##*/}.age" | sha256sum | cut -d' ' -f1)
+    # Empty if the copy is missing, so that the message below is logged.
+    got=$(rclone cat "r2:$R2_BUCKET/$src/$tier/${file##*/}.age" | sha256sum | cut -d' ' -f1) || got=""
     [ -n "$want" ] && [ "$want" = "$got" ] || { log "  copy in R2 is missing or changed"; return 1; }
   fi
   log "  ok"
