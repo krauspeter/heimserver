@@ -339,7 +339,9 @@ mkdir -p /c/restore && cd /c/restore
 ```
 
 1. In the browser: Cloudflare → R2 → `heimserver-backups` → `<source>/daily` → the newest
-   `….tar.gz.age` → **Download**. Move it to `C:\restore`.
+   `….tar.gz.age` → **Download**. Move it to `C:\restore`. Cloudflare puts the folders in front of the
+   name, for example `mosquitto_daily_mosquitto-<time>-nightly.tar.gz.age`; `<name>` below is the name
+   without `.tar.gz.age`, as `ls` shows it.
 2. Write the key from the password manager into a file, not with Notepad: run the command, paste the
    note with **Shift+Insert** or a right click (Ctrl+V does not work in Git Bash), press Enter and then
    Ctrl+D.
