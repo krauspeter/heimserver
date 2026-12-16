@@ -52,7 +52,7 @@ is planned.
 | AquaPilot package and dashboard | 🚧 loaded, the device is not connected yet |
 | `pv-insight` logger and database | ✅ running since 2026-12-16 |
 | Waste collection and weather reminders as a Home Assistant package | ⏳ planned |
-| Nightly backup of Mosquitto, Home Assistant and the `pv-insight` database | ✅ local copies since 2026-12-16; 🚧 the encrypted copy in R2 is not set up yet |
+| Nightly backup of Mosquitto, Home Assistant and the `pv-insight` database | ✅ running since 2026-12-16, local and encrypted in R2 |
 | Remote access via Tailscale | ⏳ planned |
 
 ## Deploy
