@@ -2,6 +2,8 @@
 # Tests the backup tool with made-up data in throwaway Docker volumes; no real data, no R2 account.
 # A local folder plays the role of R2, a small web server the role of healthchecks.io. Runs in the CI and by hand: bash infra/backup/test.sh
 # shellcheck disable=SC2016  # single quotes on purpose: the container expands them
+# In the containers, write every check as a command of its own: set -e ignores a failing "a && b"
+# that is not the last command.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1  # Git Bash: do not rewrite container paths
 cd "$(dirname "$0")"
@@ -69,6 +71,7 @@ sh_in 'age-keygen -o /key/key.txt 2>/dev/null
   echo "homeassistant:hash" >/data/mosquitto/passwd; chown -R 1883:1883 /data/mosquitto
   cd /data/homeassistant; mkdir .storage packages
   echo "{}" >.storage/auth; echo "{}" >.storage/core.config_entries; echo noise >home-assistant.log
+  mkdir -p .cache/brands; echo icon >.cache/brands/icon.png; echo 42 >.ha_run.lock
   sqlite3 home-assistant_v2.db "PRAGMA journal_mode=WAL; CREATE TABLE states(id INTEGER PRIMARY KEY, v TEXT);
     WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<200000)
     INSERT INTO states(v) SELECT hex(randomblob(50)) FROM n;" >/dev/null'
@@ -104,11 +107,15 @@ sh_in "ROWS=$ROWS; "'mkdir /tmp/m /tmp/h
   age -d -i /key/key.txt /remote/homeassistant/manual/*.age | tar -xzf - -C /tmp/h
   mkdir /tmp/p; age -d -i /key/key.txt /remote/pv-insight/manual/*.age | tar -xzf - -C /tmp/p
   pg_restore --list /tmp/p/pv_insight.dump | grep -q " TABLE DATA public measurements "
-  [ "$(cat /tmp/p/rows)" = "$ROWS" ] && [ -s /tmp/p/timescaledb-version ]
+  [ "$(cat /tmp/p/rows)" = "$ROWS" ]
+  [ -s /tmp/p/timescaledb-version ]
   cmp /data/mosquitto/passwd /tmp/m/passwd
   [ "$(stat -c %u /tmp/m/passwd)" = 1883 ]
   [ "$(sqlite3 /tmp/h/home-assistant_v2.db "SELECT count(*) >= 200000 FROM states")" = 1 ]
-  [ ! -e /tmp/h/home-assistant.log ] && [ ! -e /tmp/h/packages ]
+  [ ! -e /tmp/h/home-assistant.log ]
+  [ ! -e /tmp/h/packages ]
+  [ ! -e /tmp/h/.cache ]
+  [ ! -e /tmp/h/.ha_run.lock ]
   [ -z "$(find /backups -type f -perm /077)" ]' || bad "content of the encrypted copy"
 ok "the encrypted copy can be decrypted and is complete"
 
@@ -124,7 +131,8 @@ sh_in '[ "$(ls /backups/mosquitto/manual/*.tar.gz | wc -l)" = 10 ]
   [ "$(ls /backups/homeassistant/manual/*.tar.gz | wc -l)" = 2 ]
   ls /backups/mosquitto/manual/*.tar.gz | grep -vq 202001
   for d in /backups/mosquitto/manual /remote/mosquitto/manual; do
-    ! ls "$d" | grep -q 20200114 && ls "$d" | grep -q 20200115
+    if ls "$d" | grep -q 20200114; then exit 1; fi
+    ls "$d" | grep -q 20200115
   done' || bad "retention"
 ok "only the oldest backups are removed"
 
